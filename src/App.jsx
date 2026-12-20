@@ -13,6 +13,40 @@ const I = {
 const WD = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN']
 const fmtTime = t => new Date(`1970-01-01T${t}`).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) // phone's own 12h/24h setting
 const fmtDay = s => parseDay(s).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })
+// routines: 'daily' | 'weekly:1,3' (getDay numbers, 0 = Sunday) | 'monthly:15' (31 = last day of short months)
+const WEEK = [[1, 'M'], [2, 'T'], [3, 'W'], [4, 'T'], [5, 'F'], [6, 'S'], [0, 'S']]
+const WNAME = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+function repeatsOn(repeat = 'daily', day) {
+  const d = parseDay(day), [type, arg] = repeat.split(':')
+  if (type === 'weekly') return arg.split(',').map(Number).includes(d.getDay())
+  if (type === 'monthly') return d.getDate() === Math.min(+arg, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate())
+  return true
+}
+function repeatLabel(repeat = 'daily') {
+  const [type, arg] = repeat.split(':')
+  if (type === 'weekly') { const ds = arg.split(',').map(Number); return ds.length === 7 ? 'Every day' : 'Every ' + WEEK.filter(([n]) => ds.includes(n)).map(([n]) => WNAME[n]).join(', ') }
+  if (type === 'monthly') return `Monthly on the ${arg}${['st', 'nd', 'rd'][((+arg + 90) % 100 - 10) % 10 - 1] || 'th'}`
+  return 'Every day'
+}
+
+function RepeatPicker({ value, onChange }) {
+  const [type, arg = ''] = value.split(':')
+  const days = type === 'weekly' ? arg.split(',').map(Number) : []
+  const toggleDay = n => { const next = days.includes(n) ? days.filter(x => x !== n) : [...days, n]; onChange(next.length ? 'weekly:' + next.sort().join(',') : 'daily') }
+  return <div className="repeat">
+    <span className="cap dim">Repeat</span>
+    <div className="seg" role="radiogroup" aria-label="Repeat">
+      {[['daily', 'Every day'], ['weekly', 'Some days'], ['monthly', 'Monthly']].map(([k, l]) => <button type="button" key={k} role="radio" aria-checked={type === k}
+        onClick={() => onChange(k === 'weekly' ? `weekly:${new Date().getDay()}` : k === 'monthly' ? `monthly:${new Date().getDate()}` : 'daily')}>{l}</button>)}
+    </div>
+    {type === 'weekly' && <div className="days" role="group" aria-label="Days">
+      {WEEK.map(([n, l]) => <button type="button" key={n} aria-pressed={days.includes(n)} aria-label={WNAME[n]} onClick={() => toggleDay(n)}>{l}</button>)}
+    </div>}
+    {type === 'monthly' && <label className="due-in"><span className="dim">Day of the month</span>
+      <input type="number" inputMode="numeric" min="1" max="31" value={arg} onChange={e => { const v = Math.max(1, Math.min(31, +e.target.value || 1)); onChange('monthly:' + v) }} /></label>}
+  </div>
+}
+
 const Av = ({ who, names, sm }) => <span className={`av u${who}${sm ? ' sm' : ''}`} title={names[who]}>{(names[who] || '?')[0]}</span>
 
 export default function App() {
@@ -68,11 +102,11 @@ function useTasks(run, day) {
 function Home({ run, names }) {
   const today = ymd(new Date())
   const [day, setDay] = useState(today)
-  // roll the daily list over at midnight if the app stays open
+  // roll the routines over at midnight if the app stays open
   useEffect(() => { const t = setInterval(() => setDay(ymd(new Date())), 60000); return () => clearInterval(t) }, [])
   const { tasks, toggle } = useTasks(run, day)
 
-  const daily = tasks.filter(t => t.kind === 'daily')
+  const daily = tasks.filter(t => t.kind === 'daily' && repeatsOn(t.repeat || 'daily', day))
   const todo = tasks.filter(t => t.kind === 'once' && !t.done_at).sort((a, b) => (a.due || '9') < (b.due || '9') ? -1 : 1)
   const doneTodo = tasks.filter(t => t.kind === 'once' && t.done_at)
   const toBuy = tasks.filter(t => t.kind === 'shop' && !t.done_at)
@@ -93,11 +127,11 @@ function Home({ run, names }) {
   return <>
     <Calendar run={run} names={names} todos={todo.filter(t => t.due)} onTick={t => toggle(t, true)} />
     <section className="sec">
-      <h2 className="cap"><span>Daily · {fmtDay(day)}</span><span className="dim">{ticked}/{daily.length}</span></h2>
+      <h2 className="cap"><span>Routines · {fmtDay(day)}</span><span className="dim">{ticked}/{daily.length}</span></h2>
       {daily.length > 0 && <div className="progress" aria-hidden="true"><div style={{ width: `${(ticked / daily.length) * 100}%` }} /></div>}
       <div className="list">
         {daily.map(t => <Row key={t.id} t={t} done={t.checked_by != null} who={t.checked_by} />)}
-        {!daily.length && <p className="empty">No daily tasks yet. Add them in Add / Edit.</p>}
+        {!daily.length && <p className="empty">No routines today.</p>}
       </div>
     </section>
     <section className="sec">
@@ -232,7 +266,7 @@ const DueRow = ({ t, today, onTick }) => <div className="row">
 </div>
 
 // ---------- Add / Edit ----------
-const KINDS = [['event', 'Events'], ['daily', 'Daily'], ['once', 'To do'], ['shop', 'Shopping']]
+const KINDS = [['event', 'Events'], ['daily', 'Routines'], ['once', 'To do'], ['shop', 'Shopping']]
 
 function Edit({ run, names }) {
   const [kind, setKind] = useState('event')
@@ -274,12 +308,12 @@ function EditTasks({ run, kind }) {
   const [sheet, setSheet] = useState(null)
   const load = useCallback(() => run(async () => setTasks((await api(`/tasks?day=${today}`)).filter(t => t.kind === kind && !t.done_at))), [run, today, kind])
   useEffect(() => { load() }, [load])
-  const add = (title, due) => run(async () => { await api('/tasks', { method: 'POST', body: { kind, title, due } }); load() })
+  const add = (title, due, repeat) => run(async () => { await api('/tasks', { method: 'POST', body: { kind, title, due, repeat } }); load() })
   const del = t => confirm(`Delete "${t.title}"?`) && run(async () => { await api(`/tasks/${t.id}`, { method: 'DELETE' }); load() })
-  const hint = { daily: 'Add daily task, e.g. wash bottles', once: 'Add to-do, e.g. wash bed cover', shop: 'Add to shopping list' }[kind]
+  const hint = { daily: 'Add routine, e.g. wash bottles', once: 'Add to-do, e.g. wash bed cover', shop: 'Add to shopping list' }[kind]
 
   return <>
-    <AddTask placeholder={hint} onAdd={add} withDue={kind === 'once'} />
+    <AddTask placeholder={hint} onAdd={add} withDue={kind === 'once'} withRepeat={kind === 'daily'} />
     <section className="sec">
       <h2 className="cap"><span>{tasks.length} items · tap to edit</span></h2>
       <div className="list">
@@ -287,6 +321,7 @@ function EditTasks({ run, kind }) {
           <button className="grow edit-t" onClick={() => setSheet(t)}>
             <span className="t">{t.title}</span>
             {t.due && <span className="sub"><Due day={t.due} today={today} /></span>}
+            {kind === 'daily' && <span className="sub">{repeatLabel(t.repeat || 'daily')}</span>}
           </button>
           <button className="x" aria-label={`Delete ${t.title}`} onClick={() => del(t)}><Icon d={I.x} /></button>
         </div>)}
@@ -300,8 +335,9 @@ function EditTasks({ run, kind }) {
 function TaskSheet({ t, run, onClose, onSaved }) {
   const [title, setTitle] = useState(t.title)
   const [due, setDue] = useState(t.due || '')
+  const [repeat, setRepeat] = useState(t.repeat || 'daily')
   useEffect(() => { const k = e => e.key === 'Escape' && onClose(); addEventListener('keydown', k); return () => removeEventListener('keydown', k) }, [onClose])
-  const save = e => { e.preventDefault(); run(async () => { await api(`/tasks/${t.id}`, { method: 'PUT', body: { title, due: due || null } }); onSaved() }) }
+  const save = e => { e.preventDefault(); run(async () => { await api(`/tasks/${t.id}`, { method: 'PUT', body: { title, due: due || null, repeat } }); onSaved() }) }
   return <div className="scrim" onClick={e => e.target === e.currentTarget && onClose()}>
     <form className="sheet" role="dialog" aria-modal="true" aria-label="Edit item" onSubmit={save}>
       <div className="bar" style={{ width: '100%' }}><span className="cap">Edit</span>
@@ -310,6 +346,7 @@ function TaskSheet({ t, run, onClose, onSaved }) {
       {t.kind === 'once' && <label><span className="cap dim">Due date (optional)</span>
         <div className="two-btn"><input type="date" value={due} onChange={e => setDue(e.target.value)} />
           {due && <button type="button" className="pill" onClick={() => setDue('')}>Clear</button>}</div></label>}
+      {t.kind === 'daily' && <RepeatPicker value={repeat} onChange={setRepeat} />}
       <div className="acts">
         <button type="button" className="pill" onClick={onClose}>Cancel</button>
         <button className="pill solid">Save</button>
@@ -377,14 +414,16 @@ function EventSheet({ ev, run, onClose, onSaved }) {
   </div>
 }
 
-function AddTask({ placeholder, onAdd, withDue }) {
+function AddTask({ placeholder, onAdd, withDue, withRepeat }) {
   const [v, setV] = useState('')
   const [due, setDue] = useState('')
-  return <form className="add-wrap" onSubmit={e => { e.preventDefault(); if (v.trim()) { onAdd(v.trim(), due || null); setV(''); setDue('') } }}>
+  const [repeat, setRepeat] = useState('daily')
+  return <form className="add-wrap" onSubmit={e => { e.preventDefault(); if (v.trim()) { onAdd(v.trim(), due || null, withRepeat ? repeat : undefined); setV(''); setDue(''); setRepeat('daily') } }}>
     <div className="add">
       <input value={v} onChange={e => setV(e.target.value)} placeholder={placeholder} maxLength={200} aria-label={placeholder} />
       <button className="pill" aria-label="Add" disabled={!v.trim()}><Icon d={I.plus} /></button>
     </div>
     {withDue && <label className="due-in"><span className="cap dim">Due date (optional)</span><input type="date" value={due} onChange={e => setDue(e.target.value)} /></label>}
+    {withRepeat && <RepeatPicker value={repeat} onChange={setRepeat} />}
   </form>
 }

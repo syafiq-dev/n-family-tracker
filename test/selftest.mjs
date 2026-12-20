@@ -66,6 +66,14 @@ assert.equal((await call('POST', '/tasks', { title: 'Milk', kind: 'shop', due: '
 assert.equal((await call('PUT', `/tasks/${due.id}`, { title: 'Road tax', due: null })).data.due, null)
 assert.equal((await call('PUT', `/tasks/${due.id}`, { title: 'Road tax', due: '2027-01-05' })).data.title, 'Road tax')
 
+// routines: repeat saved and validated, defaults to daily
+assert.equal(d.repeat, 'daily')
+const wk = (await call('POST', '/tasks', { title: 'Laundry', kind: 'daily', repeat: 'weekly:0,3' })).data
+assert.equal(wk.repeat, 'weekly:0,3')
+assert.equal((await call('POST', '/tasks', { title: 'x', kind: 'daily', repeat: 'weekly:9' })).status, 400)
+assert.equal((await call('PUT', `/tasks/${wk.id}`, { title: 'Laundry', repeat: 'monthly:31' })).data.repeat, 'monthly:31')
+assert.equal((await call('POST', '/tasks', { title: 'Eggs', kind: 'shop', repeat: 'daily' })).data.repeat, null)
+
 await call('DELETE', `/tasks/${d.id}`)
 assert.equal((await call('GET', '/tasks?day=2026-12-20')).data.some(t => t.id === d.id), false)
 
