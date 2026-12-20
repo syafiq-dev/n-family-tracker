@@ -8,6 +8,7 @@ process.env.DATABASE_URL = `file:${dir}/t.db`
 process.env.FAMILY_PASSWORD = 'pw'
 process.env.FAMILY_NAMES = 'A,B'
 process.env.FAMILY_LABELS = 'Kid,,Pals'
+process.env.WORK_API_TOKEN = 'tok'
 const { app } = await import('../server/app.js')
 
 let cookie = ''
@@ -88,6 +89,30 @@ assert.equal((await call('GET', '/work?owner=0')).data.length, 1)
 assert.equal((await call('GET', '/work?owner=1')).data.length, 0)
 await call('DELETE', `/work/${w.id}`)
 assert.equal((await call('GET', '/work?owner=0')).data.length, 0)
+
+// MCP connector: token auth, tools scoped to owner 0
+async function rpc(method, params, token = 'tok') {
+  const r = await app.request('/api/mcp', { method: 'POST', headers: { 'content-type': 'application/json', ...(token && { authorization: `Bearer ${token}` }) },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) })
+  return r.status === 200 ? (await r.json()).result : r.status
+}
+const tool = async (name, args) => { const r = await rpc('tools/call', { name, arguments: args }); return r.isError ? r : JSON.parse(r.content[0].text) }
+assert.equal(await rpc('ping', {}, ''), 401)
+assert.equal(await rpc('ping', {}, 'wrong'), 401)
+assert.equal((await rpc('initialize', { protocolVersion: '2025-06-18' })).serverInfo.name, 'family-work')
+assert.deepEqual((await rpc('tools/list')).tools.map(t => t.name), ['list_work_cards', 'create_work_card', 'update_work_card', 'delete_work_card'])
+const mc = await tool('create_work_card', { title: 'From Claude', due: '2026-12-30' })
+assert.equal(mc.owner, 0); assert.equal(mc.status, 'todo')
+assert.equal((await tool('update_work_card', { id: mc.id, status: 'doing' })).status, 'doing')
+assert.equal((await tool('update_work_card', { id: mc.id, due: '' })).due, null)
+assert.equal((await tool('update_work_card', { id: mc.id, status: 'nope' })).isError, true)
+const theirs = (await call('POST', '/work', { owner: 1, title: 'Wife card' })).data
+assert.equal((await tool('update_work_card', { id: theirs.id, status: 'done' })).isError, true)
+assert.equal((await tool('delete_work_card', { id: theirs.id })).isError, true)
+assert.deepEqual((await tool('list_work_cards', {})).map(c => c.title), ['From Claude'])
+assert.equal((await call('GET', '/work?owner=0')).data[0].title, 'From Claude')
+await tool('delete_work_card', { id: mc.id })
+assert.equal((await tool('list_work_cards', {})).length, 0)
 
 rmSync(dir, { recursive: true, force: true })
 console.log('selftest ok')

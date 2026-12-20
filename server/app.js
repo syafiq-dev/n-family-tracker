@@ -75,6 +75,9 @@ app.post('/login', async c => {
 
 app.post('/logout', c => { deleteCookie(c, 'fam', { path: '/' }); return c.json({ ok: true }) })
 
+// MCP connector for the Work board (own token auth, see mcp() at the bottom)
+app.all('/mcp', c => mcp(c))
+
 // everything below needs a login
 app.use(async (c, next) => {
   const me = whoIs(c)
@@ -219,3 +222,67 @@ app.delete('/work/:id', async c => {
   await db.execute({ sql: 'DELETE FROM work WHERE id=?', args: [c.req.param('id')] })
   return c.json({ ok: true })
 })
+
+// ---- MCP: lets Claude Code (or any MCP client) manage one person's Work cards ----
+// Streamable HTTP, stateless JSON responses. Auth: "Authorization: Bearer $WORK_API_TOKEN".
+const MCP_TOKEN = process.env.WORK_API_TOKEN || ''
+const MCP_OWNER = process.env.WORK_API_OWNER === '1' ? 1 : 0
+const cardShape = { title: { type: 'string' }, note: { type: 'string', description: 'Details, markdown ok' },
+  status: { type: 'string', enum: STATUS }, due: { type: 'string', description: 'YYYY-MM-DD, or empty to clear' } }
+const TOOLS = [
+  { name: 'list_work_cards', description: "List cards on the user's personal work board (To do / Doing / Done; done cards from the last 14 days).",
+    inputSchema: { type: 'object', properties: { status: { type: 'string', enum: STATUS } } } },
+  { name: 'create_work_card', description: 'Add a card to the work board. Status defaults to todo.',
+    inputSchema: { type: 'object', properties: cardShape, required: ['title'] } },
+  { name: 'update_work_card', description: 'Change a card: move it (status), rename it, edit the note or due date. Only the fields given change.',
+    inputSchema: { type: 'object', properties: { id: { type: 'integer' }, ...cardShape }, required: ['id'] } },
+  { name: 'delete_work_card', description: 'Delete a card for good.',
+    inputSchema: { type: 'object', properties: { id: { type: 'integer' } }, required: ['id'] } },
+]
+
+async function callTool(name, a = {}) {
+  const own = async id => (await db.execute({ sql: 'SELECT * FROM work WHERE id=? AND owner=?', args: [id, MCP_OWNER] })).rows[0]
+  if (name === 'list_work_cards') {
+    const r = await db.execute({ sql: `SELECT id, title, note, status, due, updated FROM work WHERE owner = ? AND (status != 'done' OR updated >= datetime('now', '-14 days'))
+      ${STATUS.includes(a.status) ? 'AND status = ?' : ''} ORDER BY CASE status WHEN 'doing' THEN 0 WHEN 'todo' THEN 1 ELSE 2 END, due IS NULL, due, id DESC`,
+      args: STATUS.includes(a.status) ? [MCP_OWNER, a.status] : [MCP_OWNER] })
+    return rows(r)
+  }
+  if (name === 'create_work_card') {
+    const card = cardFrom(a)
+    if (!card) throw new Error('need a title; status must be todo/doing/done; due must be YYYY-MM-DD')
+    return rows(await db.execute({ sql: 'INSERT INTO work (owner, title, note, status, due, by) VALUES (?,?,?,?,?,?) RETURNING *',
+      args: [MCP_OWNER, card.title, card.note, card.status, card.due, MCP_OWNER] }))[0]
+  }
+  if (name === 'update_work_card' || name === 'delete_work_card') {
+    const old = await own(a.id)
+    if (!old) throw new Error(`no card ${a.id} on this board`)
+    if (name === 'delete_work_card') { await db.execute({ sql: 'DELETE FROM work WHERE id=?', args: [a.id] }); return { deleted: a.id } }
+    const card = cardFrom({ ...old, ...a, due: a.due === '' ? null : a.due ?? old.due })
+    if (!card) throw new Error('bad value: status must be todo/doing/done; due must be YYYY-MM-DD')
+    return rows(await db.execute({ sql: "UPDATE work SET title=?, note=?, status=?, due=?, updated=datetime('now') WHERE id=? RETURNING *",
+      args: [card.title, card.note, card.status, card.due, a.id] }))[0]
+  }
+  throw new Error(`unknown tool ${name}`)
+}
+
+async function mcp(c) {
+  const auth = c.req.header('authorization') || ''
+  if (!MCP_TOKEN || !sameText(auth, `Bearer ${MCP_TOKEN}`)) return c.json({ error: 'unauthorized' }, 401)
+  if (c.req.method !== 'POST') return c.body(null, 405) // stateless: no server-sent stream
+  const msg = await c.req.json().catch(() => null)
+  if (!msg || Array.isArray(msg)) return c.json({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'parse error' } }, 400)
+  if (msg.id === undefined) return c.body(null, 202) // notification
+  const reply = result => c.json({ jsonrpc: '2.0', id: msg.id, result })
+  switch (msg.method) {
+    case 'initialize': return reply({ protocolVersion: msg.params?.protocolVersion || '2025-06-18',
+      capabilities: { tools: {} }, serverInfo: { name: 'family-work', version: '1.0.0' },
+      instructions: `Personal work board of ${NAMES[MCP_OWNER]}. Cards have status todo, doing or done.` })
+    case 'ping': return reply({})
+    case 'tools/list': return reply({ tools: TOOLS })
+    case 'tools/call':
+      try { return reply({ content: [{ type: 'text', text: JSON.stringify(await callTool(msg.params?.name, msg.params?.arguments)) }] }) }
+      catch (e) { return reply({ content: [{ type: 'text', text: e.message }], isError: true }) }
+    default: return c.json({ jsonrpc: '2.0', id: msg.id, error: { code: -32601, message: 'method not found' } })
+  }
+}

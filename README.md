@@ -34,6 +34,16 @@ Backup: copy `/mnt/dietpi_userdata/family/family.db` somewhere off the Pi.
    `FAMILY_PASSWORD`, `FAMILY_NAMES`, `SESSION_SECRET`, `DATABASE_URL` (libsql://...), `DATABASE_AUTH_TOKEN`.
 3. Deploy. Tables are created on first request.
 
+## Claude Code connector (Work board)
+
+Set `WORK_API_TOKEN` (and `WORK_API_OWNER`) in `.env`, restart, then on your computer:
+
+```sh
+claude mcp add --transport http family-work http://<pi-address>:8090/api/mcp --header "Authorization: Bearer <WORK_API_TOKEN>"
+```
+
+Claude can then list, create, move, edit and delete cards on that one person's board. Nothing else is reachable with the token.
+
 ## Develop
 
 ```sh
