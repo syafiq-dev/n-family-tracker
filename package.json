@@ -1,0 +1,23 @@
+{
+  "name": "family",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "dev:api": "node --watch server.js",
+    "build": "vite build",
+    "start": "node server.js",
+    "test": "node test/selftest.mjs"
+  },
+  "dependencies": {
+    "@hono/node-server": "^2.1.13",
+    "@libsql/client": "^0.18.0",
+    "hono": "^5.0.3"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^6.3.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "vite": "^8.4.4"
+  }
+}

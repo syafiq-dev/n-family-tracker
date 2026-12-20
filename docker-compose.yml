@@ -1,0 +1,9 @@
+services:
+  family:
+    build: .
+    container_name: family
+    restart: unless-stopped
+    ports: ["8090:8090"]
+    env_file: .env
+    volumes: ["/mnt/dietpi_userdata/family:/data"]
+    mem_limit: 200m
