@@ -10,6 +10,8 @@ const PASSWORD = process.env.FAMILY_PASSWORD || ''
 const SECRET = process.env.SESSION_SECRET || 'family:' + PASSWORD // set SESSION_SECRET to log everyone out
 const NAMES = (process.env.FAMILY_NAMES || 'Me,Wife').split(',').map(s => s.trim()).slice(0, 2)
 const CATEGORIES = ['baby', 'family', 'friends']
+// display names for the categories, kept in .env so personal names stay out of the public repo
+const LABELS = Object.fromEntries((process.env.FAMILY_LABELS || '').split(',').map((l, i) => [CATEGORIES[i], l.trim()]).filter(([k, l]) => k && l))
 const DAY = /^\d{4}-\d{2}-\d{2}$/
 const TIME = /^\d{2}:\d{2}$/
 const SESSION_DAYS = 90
@@ -81,7 +83,7 @@ app.use(async (c, next) => {
   await next()
 })
 
-app.get('/me', c => c.json({ me: c.get('me'), names: NAMES }))
+app.get('/me', c => c.json({ me: c.get('me'), names: NAMES, labels: LABELS }))
 
 // ---- calendar ----
 app.get('/events', async c => {

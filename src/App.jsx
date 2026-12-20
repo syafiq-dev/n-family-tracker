@@ -47,6 +47,8 @@ function RepeatPicker({ value, onChange }) {
   </div>
 }
 
+// shortcut: mutates the shared CATS labels once after login; fine while labels only change on restart
+const applyLabels = (labels = {}) => Object.entries(labels).forEach(([k, l]) => { if (CATS[k]) CATS[k].label = l })
 const Av = ({ who, names, sm }) => <span className={`av u${who}${sm ? ' sm' : ''}`} title={names[who]}>{(names[who] || '?')[0]}</span>
 
 export default function App() {
@@ -63,11 +65,11 @@ export default function App() {
     }
   }, [])
 
-  useEffect(() => { run(async () => { const r = await api('/me'); setNames(r.names); setMe(r.me) }) }, [run])
+  useEffect(() => { run(async () => { const r = await api('/me'); applyLabels(r.labels); setNames(r.names); setMe(r.me) }) }, [run])
   useEffect(() => { if (me === null) api('/names').then(setNames).catch(() => {}) }, [me])
 
   if (me === undefined) return null
-  if (me === null) return <Login names={names} onIn={setMe} />
+  if (me === null) return <Login names={names} onIn={who => run(async () => { applyLabels((await api('/me')).labels); setMe(who) })} />
 
   return <>
     <header><div className="bar">

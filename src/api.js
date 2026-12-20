@@ -17,8 +17,9 @@ export const ymd = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(
 export const parseDay = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d) }
 export const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n)
 
+// labels can be overridden per install with FAMILY_LABELS in .env (see App)
 export const CATS = {
-  baby: { label: 'Ameena', color: '#ff50a2' },
+  baby: { label: 'Baby', color: '#ff50a2' },
   family: { label: 'Family', color: '#9bd719' },
   friends: { label: 'Friends', color: '#4360d4' },
 }

@@ -7,6 +7,7 @@ const dir = mkdtempSync(tmpdir() + '/family-')
 process.env.DATABASE_URL = `file:${dir}/t.db`
 process.env.FAMILY_PASSWORD = 'pw'
 process.env.FAMILY_NAMES = 'A,B'
+process.env.FAMILY_LABELS = 'Kid,,Pals'
 const { app } = await import('../server/app.js')
 
 let cookie = ''
@@ -20,7 +21,7 @@ assert.deepEqual((await call('GET', '/names')).data, ['A', 'B'])
 assert.equal((await call('GET', '/events?from=2026-12-01&to=2026-12-31')).status, 401)
 assert.equal((await call('POST', '/login', { user: 1, password: 'nope' })).status, 401)
 assert.equal((await call('POST', '/login', { user: 1, password: 'pw' })).status, 200)
-assert.deepEqual((await call('GET', '/me')).data, { me: 1, names: ['A', 'B'] })
+assert.deepEqual((await call('GET', '/me')).data, { me: 1, names: ['A', 'B'], labels: { baby: 'Kid', friends: 'Pals' } })
 
 // forged cookie is rejected
 const real = cookie; cookie = real.replace(/^fam=1/, 'fam=0')
