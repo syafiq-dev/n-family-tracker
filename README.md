@@ -38,7 +38,6 @@ Backup: copy `/mnt/dietpi_userdata/family/family.db` somewhere off the Pi.
 
 ```sh
 npm install
-FAMILY_PASSWORD=pw npm run dev:api   # API on :8090
-npm run dev                          # website on :5173 (proxies /api)
+npm run dev                          # API on :8090 + website on :5173, password "test"
 npm test                             # API self-test
 ```
