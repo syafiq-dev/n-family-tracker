@@ -18,7 +18,7 @@ button { background: none; border: 0; cursor: pointer; touch-action: manipulatio
 .rdot { width: 8px; height: 8px; border-radius: 50%; background: var(--red); display: inline-block; flex: none; }
 .brand { font: 800 30px/1 var(--dot); display: flex; align-items: flex-start; gap: 5px; }
 .brand .rdot { width: 7px; height: 7px; margin-top: 3px; }
-.pill { border: 1px solid #3a3a3a; border-radius: 999px; padding: 7px 14px; background: #000; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+.pill { border: 1px solid #3a3a3a; border-radius: 6px; padding: 7px 14px; background: #000; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
 .pill:hover { border-color: var(--fg); }
 .pill.solid { background: var(--fg); color: #000; border-color: var(--fg); }
 .pill.danger { border-color: var(--red); color: var(--red); }

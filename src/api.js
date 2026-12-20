@@ -18,7 +18,7 @@ export const parseDay = s => { const [y, m, d] = s.split('-').map(Number); retur
 export const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n)
 
 export const CATS = {
-  baby: { label: 'Baby', color: '#7cc4ff' },
-  family: { label: 'Family', color: '#d71921' },
-  friends: { label: 'Friends', color: '#f5c542' },
+  baby: { label: 'Ameena', color: '#ff50a2' },
+  family: { label: 'Family', color: '#9bd719' },
+  friends: { label: 'Friends', color: '#4360d4' },
 }
