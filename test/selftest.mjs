@@ -58,6 +58,14 @@ await call('POST', `/tasks/${sh.id}/toggle`, { day: '2026-12-20', done: true })
 assert.equal((await call('GET', '/tasks?day=2027-01-10')).data.find(t => t.id === sh.id).done_at, '2026-12-20')
 assert.equal((await call('GET', '/tasks?day=2027-02-10')).data.find(t => t.id === sh.id), undefined)
 
+// due dates: only on to-dos, editable, validated
+const due = (await call('POST', '/tasks', { title: 'Renew road tax', kind: 'once', due: '2026-12-31' })).data
+assert.equal(due.due, '2026-12-31')
+assert.equal((await call('POST', '/tasks', { title: 'x', kind: 'once', due: 'soon' })).status, 400)
+assert.equal((await call('POST', '/tasks', { title: 'Milk', kind: 'shop', due: '2026-12-31' })).data.due, null)
+assert.equal((await call('PUT', `/tasks/${due.id}`, { title: 'Road tax', due: null })).data.due, null)
+assert.equal((await call('PUT', `/tasks/${due.id}`, { title: 'Road tax', due: '2027-01-05' })).data.title, 'Road tax')
+
 await call('DELETE', `/tasks/${d.id}`)
 assert.equal((await call('GET', '/tasks?day=2026-12-20')).data.some(t => t.id === d.id), false)
 

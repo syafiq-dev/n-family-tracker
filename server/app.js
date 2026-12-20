@@ -31,7 +31,10 @@ const migrate = () => (ready ??= db.batch([
      done_at TEXT, done_by INTEGER, by INTEGER NOT NULL, created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`,
   `CREATE TABLE IF NOT EXISTS checks (task_id INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
      day TEXT NOT NULL, by INTEGER NOT NULL, PRIMARY KEY (task_id, day))`,
-], 'write').catch(e => { ready = null; throw e }))
+], 'write').then(async () => { // v2: optional due date on one-time tasks
+  const cols = (await db.execute('PRAGMA table_info(tasks)')).rows.map(r => r.name)
+  if (!cols.includes('due')) await db.execute('ALTER TABLE tasks ADD COLUMN due TEXT')
+}).catch(e => { ready = null; throw e }))
 
 const sign = v => createHmac('sha256', SECRET).update(v).digest('hex')
 const token = user => { const p = `${user}.${Date.now() + SESSION_DAYS * 864e5}`; return `${p}.${sign(p)}` }
@@ -124,11 +127,24 @@ app.get('/tasks', async c => {
   return c.json(rows(r))
 })
 
+const dueOf = b => b.kind === 'once' && b.due ? (DAY.test(b.due) ? b.due : undefined) : null // undefined = bad date
+
 app.post('/tasks', async c => {
   const b = await c.req.json().catch(() => ({}))
-  const title = text(b.title, 200)
-  if (!title || !['daily', 'once', 'shop'].includes(b.kind)) return c.json({ error: 'need a title and a type' }, 400)
-  const r = await db.execute({ sql: 'INSERT INTO tasks (title, kind, by) VALUES (?,?,?) RETURNING *', args: [title, b.kind, c.get('me')] })
+  const title = text(b.title, 200), due = dueOf(b)
+  if (!title || !['daily', 'once', 'shop'].includes(b.kind) || due === undefined) return c.json({ error: 'need a title and a type' }, 400)
+  const r = await db.execute({ sql: 'INSERT INTO tasks (title, kind, due, by) VALUES (?,?,?,?) RETURNING *', args: [title, b.kind, due, c.get('me')] })
+  return c.json(rows(r)[0])
+})
+
+// rename, or change a to-do's due date
+app.put('/tasks/:id', async c => {
+  const b = await c.req.json().catch(() => ({}))
+  const t = (await db.execute({ sql: 'SELECT kind FROM tasks WHERE id=?', args: [c.req.param('id')] })).rows[0]
+  if (!t) return c.json({ error: 'not found' }, 404)
+  const title = text(b.title, 200), due = dueOf({ ...b, kind: t.kind })
+  if (!title || due === undefined) return c.json({ error: 'need a title' }, 400)
+  const r = await db.execute({ sql: 'UPDATE tasks SET title=?, due=? WHERE id=? RETURNING *', args: [title, due, c.req.param('id')] })
   return c.json(rows(r)[0])
 })
 
