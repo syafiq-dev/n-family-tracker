@@ -128,3 +128,25 @@ input[type="date"]::-webkit-date-and-time-value { text-align: left; }
 .days button { aspect-ratio: 1; border-radius: 50%; border: 1px solid #2a2a2a; color: var(--dim); font-weight: 700; min-height: 40px; }
 .days button[aria-pressed="true"] { background: var(--fg); color: #000; border-color: var(--fg); }
 .due-in input[type=number] { width: 90px; text-align: center; }
+
+/* FAMILY | WORK switch: the inactive word is grey but tappable; content slides in */
+.modes { display: flex; align-items: flex-start; gap: 14px; min-width: 0; }
+.modes .brand { color: #3d3d3d; transition: color .25s; padding: 0; }
+.modes .brand[aria-selected="true"] { color: var(--fg); }
+@media (max-width: 380px) { .modes .brand { font-size: 24px; } }
+.slide-work { animation: from-right .28s ease-out; }
+.slide-family { animation: from-left .28s ease-out; }
+@keyframes from-right { from { transform: translateX(40px); opacity: 0 } }
+@keyframes from-left { from { transform: translateX(-40px); opacity: 0 } }
+@media (prefers-reduced-motion: reduce) { .slide-work, .slide-family { animation: none; } }
+
+/* work cards */
+.seg.two-p { grid-template-columns: 1fr 1fr; }
+.seg.two-p button { gap: 8px; }
+.card { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
+.card.done .t { text-decoration: line-through; color: var(--dim); }
+.st { width: 8px; height: 8px; border-radius: 2px; display: inline-block; margin-right: 8px; vertical-align: middle; }
+.st.st-todo { background: #8a8a8a; } .st.st-doing { background: #4c9aff; } .st.st-done { background: #36b37e; }
+.st-btn { flex: none; min-height: 40px; font-size: 10px; }
+.st-btn.st-doing { border-color: #36b37e; color: #36b37e; }
+.st-btn.st-todo { border-color: #4c9aff; color: #4c9aff; }

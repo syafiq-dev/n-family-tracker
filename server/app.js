@@ -29,6 +29,9 @@ const migrate = () => (ready ??= db.batch([
   `CREATE INDEX IF NOT EXISTS events_day ON events(day)`,
   `CREATE TABLE IF NOT EXISTS tasks (id INTEGER PRIMARY KEY, title TEXT NOT NULL, kind TEXT NOT NULL,
      done_at TEXT, done_by INTEGER, by INTEGER NOT NULL, created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`,
+  `CREATE TABLE IF NOT EXISTS work (id INTEGER PRIMARY KEY, owner INTEGER NOT NULL, title TEXT NOT NULL, note TEXT,
+     status TEXT NOT NULL DEFAULT 'todo', due TEXT, by INTEGER NOT NULL,
+     created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, updated TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`,
   `CREATE TABLE IF NOT EXISTS checks (task_id INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
      day TEXT NOT NULL, by INTEGER NOT NULL, PRIMARY KEY (task_id, day))`,
 ], 'write').then(async () => { // v2: optional due date on one-time tasks
@@ -174,5 +177,43 @@ app.post('/tasks/:id/toggle', async c => {
 app.delete('/tasks/:id', async c => {
   const id = c.req.param('id')
   await db.batch([{ sql: 'DELETE FROM checks WHERE task_id=?', args: [id] }, { sql: 'DELETE FROM tasks WHERE id=?', args: [id] }], 'write')
+  return c.json({ ok: true })
+})
+
+// ---- work: a simple Jira-style card list per person ----
+const STATUS = ['todo', 'doing', 'done']
+function cardFrom(b) {
+  const c = { title: text(b.title, 200), note: b.note ? text(b.note, 4000) : null, status: b.status || 'todo', due: b.due || null }
+  if (!c.title || !STATUS.includes(c.status) || (c.due && !DAY.test(c.due))) return null
+  return c
+}
+
+// done cards older than 14 days drop off the board
+app.get('/work', async c => {
+  const owner = c.req.query('owner')
+  if (!['0', '1'].includes(owner)) return c.json({ error: 'owner must be 0 or 1' }, 400)
+  return c.json(rows(await db.execute({ sql: `SELECT * FROM work WHERE owner = ? AND (status != 'done' OR updated >= datetime('now', '-14 days'))
+    ORDER BY CASE status WHEN 'doing' THEN 0 WHEN 'todo' THEN 1 ELSE 2 END, due IS NULL, due, id DESC`, args: [owner] })))
+})
+
+app.post('/work', async c => {
+  const b = await c.req.json().catch(() => ({}))
+  const card = cardFrom(b)
+  if (!card || ![0, 1].includes(b.owner)) return c.json({ error: 'need a title' }, 400)
+  const r = await db.execute({ sql: 'INSERT INTO work (owner, title, note, status, due, by) VALUES (?,?,?,?,?,?) RETURNING *',
+    args: [b.owner, card.title, card.note, card.status, card.due, c.get('me')] })
+  return c.json(rows(r)[0])
+})
+
+app.put('/work/:id', async c => {
+  const card = cardFrom(await c.req.json().catch(() => ({})))
+  if (!card) return c.json({ error: 'need a title' }, 400)
+  const r = await db.execute({ sql: "UPDATE work SET title=?, note=?, status=?, due=?, updated=datetime('now') WHERE id=? RETURNING *",
+    args: [card.title, card.note, card.status, card.due, c.req.param('id')] })
+  return r.rows.length ? c.json(rows(r)[0]) : c.json({ error: 'not found' }, 404)
+})
+
+app.delete('/work/:id', async c => {
+  await db.execute({ sql: 'DELETE FROM work WHERE id=?', args: [c.req.param('id')] })
   return c.json({ ok: true })
 })

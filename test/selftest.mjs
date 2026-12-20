@@ -77,5 +77,16 @@ assert.equal((await call('POST', '/tasks', { title: 'Eggs', kind: 'shop', repeat
 await call('DELETE', `/tasks/${d.id}`)
 assert.equal((await call('GET', '/tasks?day=2026-12-20')).data.some(t => t.id === d.id), false)
 
+// work cards: per person, status moves, validation
+const w = (await call('POST', '/work', { owner: 0, title: 'Prepare slides', due: '2026-12-22' })).data
+assert.equal(w.status, 'todo'); assert.equal(w.by, 1)
+assert.equal((await call('POST', '/work', { owner: 5, title: 'x' })).status, 400)
+assert.equal((await call('PUT', `/work/${w.id}`, { ...w, status: 'doing' })).data.status, 'doing')
+assert.equal((await call('PUT', `/work/${w.id}`, { ...w, status: 'blocked' })).status, 400)
+assert.equal((await call('GET', '/work?owner=0')).data.length, 1)
+assert.equal((await call('GET', '/work?owner=1')).data.length, 0)
+await call('DELETE', `/work/${w.id}`)
+assert.equal((await call('GET', '/work?owner=0')).data.length, 0)
+
 rmSync(dir, { recursive: true, force: true })
 console.log('selftest ok')

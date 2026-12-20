@@ -53,6 +53,8 @@ export default function App() {
   const [me, setMe] = useState(undefined) // undefined = loading, null = logged out
   const [names, setNames] = useState(['', ''])
   const [tab, setTab] = useState('home')
+  const [mode, setMode] = useState(() => localStorage.getItem('fam-mode') || 'family')
+  const switchMode = m => { setMode(m); localStorage.setItem('fam-mode', m) }
   const [err, setErr] = useState('')
 
   const run = useCallback(async fn => {
@@ -69,20 +71,24 @@ export default function App() {
 
   return <>
     <header><div className="bar">
-      <span className="brand">FAMILY<span className="rdot" /></span>
+      <div className="modes" role="tablist" aria-label="Mode" data-mode={mode}>
+        {['family', 'work'].map(m => <button key={m} role="tab" aria-selected={mode === m} className="brand" onClick={() => switchMode(m)}>
+          {m.toUpperCase()}{mode === m && <span className="rdot" />}</button>)}
+      </div>
       <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
         <Av who={me} names={names} />
         <button className="pill round" aria-label="Log out" onClick={() => run(async () => { await api('/logout', { method: 'POST' }); setMe(null) })}><Icon d={I.out} /></button>
       </div>
     </div></header>
-    <main>
+    <main key={mode} className={`slide-${mode}`}>
       {err && <p className="err" role="alert">{err}</p>}
-      {tab === 'home' ? <Home run={run} names={names} /> : <Edit run={run} names={names} />}
+      {mode === 'work' ? <Work run={run} names={names} me={me} />
+        : tab === 'home' ? <Home run={run} names={names} /> : <Edit run={run} names={names} />}
     </main>
-    <nav className="bottom">
+    {mode === 'family' && <nav className="bottom">
       <button aria-current={tab === 'home' ? 'page' : undefined} onClick={() => setTab('home')}><Icon d={I.home} /><span className="cap">Home</span></button>
       <button aria-current={tab === 'edit' ? 'page' : undefined} onClick={() => setTab('edit')}><Icon d={I.edit} /><span className="cap">Add / Edit</span></button>
-    </nav>
+    </nav>}
   </>
 }
 
@@ -348,6 +354,77 @@ function TaskSheet({ t, run, onClose, onSaved }) {
           {due && <button type="button" className="pill" onClick={() => setDue('')}>Clear</button>}</div></label>}
       {t.kind === 'daily' && <RepeatPicker value={repeat} onChange={setRepeat} />}
       <div className="acts">
+        <button type="button" className="pill" onClick={onClose}>Cancel</button>
+        <button className="pill solid">Save</button>
+      </div>
+    </form>
+  </div>
+}
+
+// ---------- Work: a simple Jira-style card list per person ----------
+const STATUS = [['todo', 'To do'], ['doing', 'Doing'], ['done', 'Done']]
+const NEXT = { todo: 'doing', doing: 'done', done: 'todo' }
+
+function Work({ run, names, me }) {
+  const today = ymd(new Date())
+  const [owner, setOwner] = useState(me)
+  const [cards, setCards] = useState([])
+  const [sheet, setSheet] = useState(null)
+  const load = useCallback(() => run(async () => setCards(await api(`/work?owner=${owner}`))), [run, owner])
+  useEffect(() => { load() }, [load])
+  const save = card => run(async () => { await api(`/work/${card.id}`, { method: 'PUT', body: card }); load() })
+  const move = card => { setCards(cs => cs.map(c => c.id === card.id ? { ...c, status: NEXT[c.status] } : c)); save({ ...card, status: NEXT[card.status] }) }
+
+  return <>
+    <div className="seg two-p" role="radiogroup" aria-label="Whose board">
+      {names.map((n, i) => <button key={i} role="radio" aria-checked={owner === i} onClick={() => setOwner(i)}><Av who={i} names={names} sm />{n}</button>)}
+    </div>
+    <button className="pill solid big" onClick={() => setSheet({ owner, status: 'todo' })}><Icon d={I.plus} />New card</button>
+    {['doing', 'todo', 'done'].map(st => {
+      const list = cards.filter(c => c.status === st)
+      return <section key={st} className="sec">
+        <h2 className="cap"><span><span className={`st st-${st}`} />{STATUS.find(x => x[0] === st)[1]}</span><span className="dim">{list.length}{st === 'done' ? ' · last 14 days' : ''}</span></h2>
+        <div className="list">
+          {list.map(c => <div key={c.id} className={`card${st === 'done' ? ' done' : ''}`}>
+            <button className="grow edit-t" onClick={() => setSheet(c)}>
+              <span className="t">{c.title}</span>
+              {c.note && <span className="note">{c.note.length > 120 ? c.note.slice(0, 120) + '…' : c.note}</span>}
+              {c.due && st !== 'done' && <span className="sub"><Due day={c.due} today={today} /></span>}
+            </button>
+            <button className={`pill cap st-btn st-${st}`} aria-label={`Move "${c.title}" to ${STATUS.find(x => x[0] === NEXT[st])[1]}`} onClick={() => move(c)}>
+              {st === 'done' ? 'Reopen' : st === 'todo' ? 'Start →' : 'Done ✓'}
+            </button>
+          </div>)}
+          {!list.length && <p className="empty">{st === 'doing' ? 'Nothing in progress.' : st === 'todo' ? 'No cards.' : 'Nothing done lately.'}</p>}
+        </div>
+      </section>
+    })}
+    {sheet && <WorkSheet card={sheet} run={run} onClose={() => setSheet(null)} onSaved={() => { setSheet(null); load() }} />}
+  </>
+}
+
+function WorkSheet({ card, run, onClose, onSaved }) {
+  const [f, setF] = useState({ title: '', note: '', due: '', ...card, note: card.note || '', due: card.due || '' })
+  useEffect(() => { const k = e => e.key === 'Escape' && onClose(); addEventListener('keydown', k); return () => removeEventListener('keydown', k) }, [onClose])
+  const save = e => { e.preventDefault(); run(async () => {
+    const body = { owner: f.owner, title: f.title, note: f.note || null, status: f.status, due: f.due || null }
+    await api(card.id ? `/work/${card.id}` : '/work', { method: card.id ? 'PUT' : 'POST', body }); onSaved()
+  }) }
+  const del = () => confirm(`Delete "${card.title}"?`) && run(async () => { await api(`/work/${card.id}`, { method: 'DELETE' }); onSaved() })
+  return <div className="scrim" onClick={e => e.target === e.currentTarget && onClose()}>
+    <form className="sheet" role="dialog" aria-modal="true" aria-label={card.id ? 'Edit card' : 'New card'} onSubmit={save}>
+      <div className="bar" style={{ width: '100%' }}><span className="cap">{card.id ? 'Edit card' : 'New card'}</span>
+        <button type="button" className="x" aria-label="Close" onClick={onClose}><Icon d={I.x} /></button></div>
+      <label><span className="cap dim">Title</span><input value={f.title} onChange={e => setF({ ...f, title: e.target.value })} maxLength={200} placeholder="Prepare slides for Monday" required autoFocus /></label>
+      <div className="seg" role="radiogroup" aria-label="Status">
+        {STATUS.map(([k, l]) => <button type="button" key={k} role="radio" aria-checked={f.status === k} onClick={() => setF({ ...f, status: k })}><span className={`st st-${k}`} />{l}</button>)}
+      </div>
+      <label><span className="cap dim">Due date (optional)</span>
+        <div className="two-btn"><input type="date" value={f.due} onChange={e => setF({ ...f, due: e.target.value })} />
+          {f.due && <button type="button" className="pill" onClick={() => setF({ ...f, due: '' })}>Clear</button>}</div></label>
+      <label><span className="cap dim">Notes</span><textarea rows={4} value={f.note} onChange={e => setF({ ...f, note: e.target.value })} maxLength={4000} placeholder="Details, links, who to ask…" /></label>
+      <div className="acts">
+        {card.id && <button type="button" className="pill danger" onClick={del} style={{ marginRight: 'auto' }}>Delete</button>}
         <button type="button" className="pill" onClick={onClose}>Cancel</button>
         <button className="pill solid">Save</button>
       </div>
