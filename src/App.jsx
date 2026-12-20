@@ -74,6 +74,7 @@ function Home({ run, names }) {
 
   const daily = tasks.filter(t => t.kind === 'daily')
   const todo = tasks.filter(t => t.kind === 'once' && !t.done_at).sort((a, b) => (a.due || '9') < (b.due || '9') ? -1 : 1)
+  const doneTodo = tasks.filter(t => t.kind === 'once' && t.done_at)
   const toBuy = tasks.filter(t => t.kind === 'shop' && !t.done_at)
   // bought in the last 30 days, one chip per name, so milk can be re-added with one tap
   const bought = [...new Map(tasks.filter(t => t.kind === 'shop' && t.done_at && !toBuy.some(x => x.title.toLowerCase() === t.title.toLowerCase())).map(t => [t.title.toLowerCase(), t])).values()]
@@ -106,6 +107,10 @@ function Home({ run, names }) {
         {!todo.length && <p className="empty">All done.</p>}
       </div>
     </section>
+    {doneTodo.length > 0 && <section className="sec">
+      <h2 className="cap dim"><span>Done this week · tap to undo</span></h2>
+      <div className="list">{doneTodo.map(t => <Row key={t.id} t={t} done who={t.done_by} />)}</div>
+    </section>}
     <section className="sec">
       <h2 className="cap"><span>Shopping</span><span className="dim">{toBuy.length} to buy</span></h2>
       <div className="list">
