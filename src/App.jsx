@@ -322,16 +322,32 @@ function EditEvents({ run, names }) {
 
 function EditTasks({ run, kind }) {
   const today = ymd(new Date())
-  const [tasks, setTasks] = useState([])
+  const [all, setAll] = useState([]) // incl. recently done, so shopping remembers stores
+  const tasks = all.filter(t => !t.done_at)
   const [sheet, setSheet] = useState(null)
-  const load = useCallback(() => run(async () => setTasks((await api(`/tasks?day=${today}`)).filter(t => t.kind === kind && !t.done_at))), [run, today, kind])
+  const load = useCallback(() => run(async () => setAll((await api(`/tasks?day=${today}`)).filter(t => t.kind === kind))), [run, today, kind])
   useEffect(() => { load() }, [load])
-  const add = (title, due, repeat) => run(async () => { await api('/tasks', { method: 'POST', body: { kind, title, due, repeat } }); load() })
+  // shopping: tap a store chip once, or let an item you bought before keep its store
+  const storeOf = t => t.title.match(/@(\S+)/)?.[1]
+  const plain = title => title.replace(/\s*@\S+/, '').replace(/\s+x\d+$/i, '').trim().toLowerCase()
+  const stores = [...new Set(all.map(storeOf).filter(Boolean))].sort()
+  const [picked, setPicked] = useState(() => localStorage.getItem('fam-store') || '')
+  const store = stores.includes(picked) ? picked : ''
+  const pick = s => { const v = store === s ? '' : s; setPicked(v); localStorage.setItem('fam-store', v) }
+  const withStore = title => {
+    if (kind !== 'shop' || title.includes('@')) return title
+    const s = store || storeOf(all.find(t => storeOf(t) && plain(t.title) === plain(title)) || { title: '' })
+    return s ? `${title} @${s}` : title
+  }
+  const add = (title, due, repeat) => run(async () => { await api('/tasks', { method: 'POST', body: { kind, title: withStore(title), due, repeat } }); load() })
   const del = t => confirm(`Delete "${t.title}"?`) && run(async () => { await api(`/tasks/${t.id}`, { method: 'DELETE' }); load() })
-  const hint = { daily: 'Add routine, e.g. wash bottles', once: 'Add to-do, e.g. wash bed cover', shop: 'Add item, e.g. Milk x2 @JayaGrocer' }[kind]
+  const hint = { daily: 'Add routine, e.g. wash bottles', once: 'Add to-do, e.g. wash bed cover', shop: 'Add item, e.g. Milk x2 (@Store once)' }[kind]
 
   return <>
     <AddTask placeholder={hint} onAdd={add} withDue={kind === 'once'} withRepeat={kind === 'daily'} />
+    {kind === 'shop' && stores.length > 0 && <div className="chips">
+      {stores.map(s => <button key={s} className="pill" aria-pressed={store === s} onClick={() => pick(s)}>@{s}</button>)}
+    </div>}
     <section className="sec">
       <h2 className="cap"><span>{tasks.length} items · tap to edit</span></h2>
       <div className="list">
