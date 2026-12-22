@@ -150,3 +150,11 @@ input[type="date"]::-webkit-date-and-time-value { text-align: left; }
 .st-btn { flex: none; min-height: 40px; font-size: 10px; }
 .st-btn.st-doing { border-color: #36b37e; color: #36b37e; }
 .st-btn.st-todo { border-color: #4c9aff; color: #4c9aff; }
+
+/* dd/mm/yyyy date field: real picker underneath, our text on top */
+.date-in { position: relative; display: block; flex: 1; min-width: 0; }
+.due-in .date-in { flex: 0 1 170px; }
+.date-in input { width: 100%; color: transparent; }
+.date-in input::-webkit-datetime-edit, .date-in input::-webkit-date-and-time-value { color: transparent; }
+.date-in input::-webkit-datetime-edit-fields-wrapper * { background: transparent; }
+.date-in > span { position: absolute; left: 13px; top: 50%; transform: translateY(-50%); pointer-events: none; font-size: 16px; }

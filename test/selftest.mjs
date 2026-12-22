@@ -39,6 +39,11 @@ assert.equal((await call('PUT', `/events/${ev.id}`, { ...ev, title: 'Check-up', 
 await call('DELETE', `/events/${ev.id}`)
 assert.equal((await call('GET', '/events?from=2026-12-01&to=2026-12-31')).data.length, 1)
 
+// end time: optional, needs a start, must be after it
+assert.equal((await call('POST', '/events', { title: 'Lunch', day: '2026-12-26', time: '12:00', end: '13:30', category: 'friends' })).data.end, '13:30')
+assert.equal((await call('POST', '/events', { title: 'x', day: '2026-12-26', time: '12:00', end: '11:00', category: 'friends' })).status, 400)
+assert.equal((await call('POST', '/events', { title: 'All day', day: '2026-12-26', end: '13:00', category: 'friends' })).data.end, null)
+
 // daily task: ticked only for that day
 const d = (await call('POST', '/tasks', { title: 'Wash bottles', kind: 'daily' })).data
 await call('POST', `/tasks/${d.id}/toggle`, { day: '2026-12-20', done: true })

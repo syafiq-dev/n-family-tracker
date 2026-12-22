@@ -12,7 +12,7 @@ const I = {
 }
 const WD = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN']
 const fmtTime = t => new Date(`1970-01-01T${t}`).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) // phone's own 12h/24h setting
-const fmtDay = s => parseDay(s).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })
+const fmtDay = s => parseDay(s).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })
 // routines: 'daily' | 'weekly:1,3' (getDay numbers, 0 = Sunday) | 'monthly:15' (31 = last day of short months)
 const WEEK = [[1, 'M'], [2, 'T'], [3, 'W'], [4, 'T'], [5, 'F'], [6, 'S'], [0, 'S']]
 const WNAME = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
@@ -258,7 +258,7 @@ const EventRow = ({ e, names, showDay, onOpen }) => {
       <span className="t">{e.title}</span>
       <span className="sub">
         {showDay && <span>{fmtDay(e.day)}</span>}
-        <span>{e.time ? fmtTime(e.time) : 'All day'}</span>
+        <span>{e.time ? fmtTime(e.time) + (e.end ? `–${fmtTime(e.end)}` : '') : 'All day'}</span>
         <span>{CATS[e.category].label}</span>
       </span>
       {e.note && <span className="note">{e.note}</span>}
@@ -352,7 +352,7 @@ function TaskSheet({ t, run, onClose, onSaved }) {
         <button type="button" className="x" aria-label="Close" onClick={onClose}><Icon d={I.x} /></button></div>
       <label><span className="cap dim">What</span><input value={title} onChange={e => setTitle(e.target.value)} maxLength={200} required autoFocus /></label>
       {t.kind === 'once' && <label><span className="cap dim">Due date (optional)</span>
-        <div className="two-btn"><input type="date" value={due} onChange={e => setDue(e.target.value)} />
+        <div className="two-btn"><DateInput value={due} onChange={setDue} />
           {due && <button type="button" className="pill" onClick={() => setDue('')}>Clear</button>}</div></label>}
       {t.kind === 'daily' && <RepeatPicker value={repeat} onChange={setRepeat} />}
       <div className="acts">
@@ -422,7 +422,7 @@ function WorkSheet({ card, run, onClose, onSaved }) {
         {STATUS.map(([k, l]) => <button type="button" key={k} role="radio" aria-checked={f.status === k} onClick={() => setF({ ...f, status: k })}><span className={`st st-${k}`} />{l}</button>)}
       </div>
       <label><span className="cap dim">Due date (optional)</span>
-        <div className="two-btn"><input type="date" value={f.due} onChange={e => setF({ ...f, due: e.target.value })} />
+        <div className="two-btn"><DateInput value={f.due} onChange={v => setF({ ...f, due: v })} />
           {f.due && <button type="button" className="pill" onClick={() => setF({ ...f, due: '' })}>Clear</button>}</div></label>
       <label><span className="cap dim">Notes</span><textarea rows={4} value={f.note} onChange={e => setF({ ...f, note: e.target.value })} maxLength={4000} placeholder="Details, links, who to ask…" /></label>
       <div className="acts">
@@ -461,11 +461,11 @@ function Login({ names, onIn }) {
 }
 
 function EventSheet({ ev, run, onClose, onSaved }) {
-  const [f, setF] = useState({ title: '', time: '', note: '', ...ev, time: ev.time || '', note: ev.note || '' })
+  const [f, setF] = useState({ title: '', time: '', note: '', ...ev, time: ev.time || '', end: ev.end || '', note: ev.note || '' })
   const set = k => e => setF({ ...f, [k]: e.target.value })
   useEffect(() => { const k = e => e.key === 'Escape' && onClose(); addEventListener('keydown', k); return () => removeEventListener('keydown', k) }, [onClose])
   const save = e => { e.preventDefault(); run(async () => {
-    const body = { title: f.title, day: f.day, time: f.time || null, category: f.category, note: f.note || null }
+    const body = { title: f.title, day: f.day, time: f.time || null, end: (f.time && f.end) || null, category: f.category, note: f.note || null }
     await api(ev.id ? `/events/${ev.id}` : '/events', { method: ev.id ? 'PUT' : 'POST', body }); onSaved()
   }) }
   const del = () => confirm(`Delete "${ev.title}"?`) && run(async () => { await api(`/events/${ev.id}`, { method: 'DELETE' }); onSaved() })
@@ -479,9 +479,10 @@ function EventSheet({ ev, run, onClose, onSaved }) {
         {Object.entries(CATS).map(([k, c]) => <button type="button" key={k} role="radio" aria-checked={f.category === k} onClick={() => setF({ ...f, category: k })}>
           <span className="cdot" style={{ background: c.color }} />{c.label}</button>)}
       </div>
+      <label><span className="cap dim">Date</span><DateInput value={f.day} onChange={v => setF({ ...f, day: v })} required /></label>
       <div className="two">
-        <label><span className="cap dim">Date</span><input type="date" value={f.day} onChange={set('day')} required /></label>
-        <label><span className="cap dim">Time (optional)</span><input type="time" value={f.time} onChange={set('time')} /></label>
+        <label><span className="cap dim">Start time (optional)</span><input type="time" value={f.time} onChange={set('time')} /></label>
+        {f.time && <label><span className="cap dim">End time (optional)</span><input type="time" value={f.end} min={f.time} onChange={set('end')} /></label>}
       </div>
       <label><span className="cap dim">Note</span><textarea rows={2} value={f.note} onChange={set('note')} maxLength={2000} placeholder="Place, what to bring…" /></label>
       <div className="acts">
@@ -493,6 +494,14 @@ function EventSheet({ ev, run, onClose, onSaved }) {
   </div>
 }
 
+// native picker, but always shown as dd/mm/yyyy (the input's own format follows the phone's region)
+function DateInput({ value, onChange, ...p }) {
+  return <span className="date-in">
+    <input type="date" value={value} onChange={e => onChange(e.target.value)} onClick={e => e.target.showPicker?.()} {...p} />
+    <span aria-hidden="true" className={value ? '' : 'dim'}>{value ? value.split('-').reverse().join('/') : 'dd/mm/yyyy'}</span>
+  </span>
+}
+
 function AddTask({ placeholder, onAdd, withDue, withRepeat }) {
   const [v, setV] = useState('')
   const [due, setDue] = useState('')
@@ -502,7 +511,7 @@ function AddTask({ placeholder, onAdd, withDue, withRepeat }) {
       <input value={v} onChange={e => setV(e.target.value)} placeholder={placeholder} maxLength={200} aria-label={placeholder} />
       <button className="pill" aria-label="Add" disabled={!v.trim()}><Icon d={I.plus} /></button>
     </div>
-    {withDue && <label className="due-in"><span className="cap dim">Due date (optional)</span><input type="date" value={due} onChange={e => setDue(e.target.value)} /></label>}
+    {withDue && <label className="due-in"><span className="cap dim">Due date (optional)</span><DateInput value={due} onChange={setDue} /></label>}
     {withRepeat && <RepeatPicker value={repeat} onChange={setRepeat} />}
   </form>
 }

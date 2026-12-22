@@ -40,6 +40,8 @@ const migrate = () => (ready ??= db.batch([
   const cols = (await db.execute('PRAGMA table_info(tasks)')).rows.map(r => r.name)
   if (!cols.includes('due')) await db.execute('ALTER TABLE tasks ADD COLUMN due TEXT')
   if (!cols.includes('repeat')) await db.execute('ALTER TABLE tasks ADD COLUMN repeat TEXT') // v3: routines; NULL = every day
+  const ecols = (await db.execute('PRAGMA table_info(events)')).rows.map(r => r.name)
+  if (!ecols.includes('end')) await db.execute('ALTER TABLE events ADD COLUMN "end" TEXT') // v4: optional end time
 }).catch(e => { ready = null; throw e }))
 
 const sign = v => createHmac('sha256', SECRET).update(v).digest('hex')
@@ -97,24 +99,25 @@ app.get('/events', async c => {
 })
 
 function eventFrom(b) {
-  const e = { title: text(b.title, 200), day: b.day, time: b.time || null, category: b.category, note: b.note ? text(b.note, 2000) : null }
+  const e = { title: text(b.title, 200), day: b.day, time: b.time || null, end: (b.time && b.end) || null, category: b.category, note: b.note ? text(b.note, 2000) : null }
   if (!e.title || !DAY.test(e.day || '') || (e.time && !TIME.test(e.time)) || !CATEGORIES.includes(e.category)) return null
+  if (e.end && !(TIME.test(e.end) && e.end > e.time)) return null // end must be after start, same day
   return e
 }
 
 app.post('/events', async c => {
   const e = eventFrom(await c.req.json().catch(() => ({})))
-  if (!e) return c.json({ error: 'need a title, a date and a category' }, 400)
-  const r = await db.execute({ sql: 'INSERT INTO events (title, day, time, category, note, by) VALUES (?,?,?,?,?,?) RETURNING *',
-    args: [e.title, e.day, e.time, e.category, e.note, c.get('me')] })
+  if (!e) return c.json({ error: 'need a title, a date and a category; end time must be after the start' }, 400)
+  const r = await db.execute({ sql: 'INSERT INTO events (title, day, time, "end", category, note, by) VALUES (?,?,?,?,?,?,?) RETURNING *',
+    args: [e.title, e.day, e.time, e.end, e.category, e.note, c.get('me')] })
   return c.json(rows(r)[0])
 })
 
 app.put('/events/:id', async c => {
   const e = eventFrom(await c.req.json().catch(() => ({})))
-  if (!e) return c.json({ error: 'need a title, a date and a category' }, 400)
-  const r = await db.execute({ sql: 'UPDATE events SET title=?, day=?, time=?, category=?, note=? WHERE id=? RETURNING *',
-    args: [e.title, e.day, e.time, e.category, e.note, c.req.param('id')] })
+  if (!e) return c.json({ error: 'need a title, a date and a category; end time must be after the start' }, 400)
+  const r = await db.execute({ sql: 'UPDATE events SET title=?, day=?, time=?, "end"=?, category=?, note=? WHERE id=? RETURNING *',
+    args: [e.title, e.day, e.time, e.end, e.category, e.note, c.req.param('id')] })
   return r.rows.length ? c.json(rows(r)[0]) : c.json({ error: 'not found' }, 404)
 })
 
