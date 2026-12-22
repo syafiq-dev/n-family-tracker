@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, LoginNeeded, ymd, parseDay, addDays, CATS } from './api.js'
 
 const Icon = ({ d }) => <svg className="i" viewBox="0 0 24 24" aria-hidden="true"><path d={d} /></svg>
@@ -121,10 +121,13 @@ function Home({ run, names }) {
   // bought in the last 30 days, one chip per name, so milk can be re-added with one tap
   const bought = [...new Map(tasks.filter(t => t.kind === 'shop' && t.done_at && !toBuy.some(x => x.title.toLowerCase() === t.title.toLowerCase())).map(t => [t.title.toLowerCase(), t])).values()]
   const ticked = daily.filter(t => t.checked_by != null).length
+  //  shopping: 'Milk x2 @Jaya Grocer' is listed as Milk x2 under Jaya Grocer
+  const store = t => t.title.match(/@(\S+)/)?.[1] || 'Other'
+  const stores = [...new Set(toBuy.map(store))].sort()
 
   const Row = ({ t, done, who }) => <div className={`row${done ? ' done' : ''}`}>
     <button className="check" role="checkbox" aria-checked={done} aria-label={t.title} onClick={() => toggle(t, !done)}>{done && <Icon d={I.check} />}</button>
-    <span className="grow"><span className="t">{t.title}</span>
+    <span className="grow"><span className="t">{t.title.replace(/\s*@\S+/,'')}</span>
       {(done && who >= 0 && who != null || (!done && t.due)) && <span className="sub">
         {done && who >= 0 && who != null && <span>done by {names[who]}</span>}
         {!done && t.due && <Due day={t.due} today={day} />}
@@ -156,7 +159,11 @@ function Home({ run, names }) {
     <section className="sec">
       <h2 className="cap"><span>Shopping</span><span className="dim">{toBuy.length} to buy</span></h2>
       <div className="list">
-        {toBuy.map(t => <Row key={t.id} t={t} done={false} />)}
+        {/* {toBuy.map(t => <Row key={t.id} t={t} done={false} />)} */}
+        {stores.map(s => <Fragment key={s}>
+          {stores.length > 1 && <span className='cap dim'>{s}</span>}
+          {toBuy.filter(t => store(t) === s).map(t => <Row key={t.id} t={t} done={false}/>)}
+        </Fragment>)}
         {!toBuy.length && <p className="empty">Nothing to buy.</p>}
       </div>
       {bought.length > 0 && <>
@@ -318,7 +325,7 @@ function EditTasks({ run, kind }) {
   useEffect(() => { load() }, [load])
   const add = (title, due, repeat) => run(async () => { await api('/tasks', { method: 'POST', body: { kind, title, due, repeat } }); load() })
   const del = t => confirm(`Delete "${t.title}"?`) && run(async () => { await api(`/tasks/${t.id}`, { method: 'DELETE' }); load() })
-  const hint = { daily: 'Add routine, e.g. wash bottles', once: 'Add to-do, e.g. wash bed cover', shop: 'Add to shopping list' }[kind]
+  const hint = { daily: 'Add routine, e.g. wash bottles', once: 'Add to-do, e.g. wash bed cover', shop: 'Add item, eg. Milk x2 @JayaGrocer' }[kind]
 
   return <>
     <AddTask placeholder={hint} onAdd={add} withDue={kind === 'once'} withRepeat={kind === 'daily'} />

@@ -42,6 +42,7 @@ const migrate = () => (ready ??= db.batch([
   if (!cols.includes('repeat')) await db.execute('ALTER TABLE tasks ADD COLUMN repeat TEXT') // v3: routines; NULL = every day
   const ecols = (await db.execute('PRAGMA table_info(events)')).rows.map(r => r.name)
   if (!ecols.includes('end')) await db.execute('ALTER TABLE events ADD COLUMN "end" TEXT') // v4: optional end time
+  if (!ecols.includes('yearly')) await db.execute('ALTER TABLE events ADD COLUMN yearly INTEGER NOT NULL DEFAULT 0') // v5: birthdays etc.
 }).catch(e => { ready = null; throw e }))
 
 const sign = v => createHmac('sha256', SECRET).update(v).digest('hex')
@@ -94,12 +95,16 @@ app.get('/me', c => c.json({ me: c.get('me'), names: NAMES, labels: LABELS }))
 app.get('/events', async c => {
   const { from, to } = c.req.query()
   if (!DAY.test(from || '') || !DAY.test(to || '')) return c.json({ error: 'from/to must be YYYY-MM-DD' }, 400)
-  return c.json(rows(await db.execute({
-    sql: 'SELECT * FROM events WHERE day BETWEEN ? AND ? ORDER BY day, time IS NOT NULL, time', args: [from, to] })))
+  
+  const found = rows(await db.execute({ sql: 'SELECT * FROM events WHERE day BETWEEN ? AND ? OR (yearly = 1 AND day < ?)', args: [from, to, from] }))
+  // a yearly event shows on the same date in every year of the range (from its first year on)
+  const years = [...new Set([from.slice(0, 4), to.slice(0, 4)])]
+  const all = found.flatMap(e => e.yearly ? years.map(y => ({ ...e, day: y + e.day.slice(4) })).filter(x => x.day >= e.day) : [e])
+  return c.json(all.filter(e => e.day >= from && e.day <= to).sort((a, b) => (a.day + (a.time || '')).localeCompare(b.day + (b.time || ''))))
 })
 
 function eventFrom(b) {
-  const e = { title: text(b.title, 200), day: b.day, time: b.time || null, end: (b.time && b.end) || null, category: b.category, note: b.note ? text(b.note, 2000) : null }
+  const e = { title: text(b.title, 200), day: b.day, time: b.time || null, end: (b.time && b.end) || null, category: b.category, note: b.note ? text(b.note, 2000) : null, yearly: b.yearly ? 1 : 0 }
   if (!e.title || !DAY.test(e.day || '') || (e.time && !TIME.test(e.time)) || !CATEGORIES.includes(e.category)) return null
   if (e.end && !(TIME.test(e.end) && e.end > e.time)) return null // end must be after start, same day
   return e
@@ -108,16 +113,16 @@ function eventFrom(b) {
 app.post('/events', async c => {
   const e = eventFrom(await c.req.json().catch(() => ({})))
   if (!e) return c.json({ error: 'need a title, a date and a category; end time must be after the start' }, 400)
-  const r = await db.execute({ sql: 'INSERT INTO events (title, day, time, "end", category, note, by) VALUES (?,?,?,?,?,?,?) RETURNING *',
-    args: [e.title, e.day, e.time, e.end, e.category, e.note, c.get('me')] })
+    const r = await db.execute({ sql: 'INSERT INTO events (title, day, time, "end", yearly, category, note, by) VALUES (?,?,?,?,?,?,?,?) RETURNING *',
+    args: [e.title, e.day, e.time, e.end, e.yearly, e.category, e.note, c.get('me')] })
   return c.json(rows(r)[0])
 })
 
 app.put('/events/:id', async c => {
   const e = eventFrom(await c.req.json().catch(() => ({})))
   if (!e) return c.json({ error: 'need a title, a date and a category; end time must be after the start' }, 400)
-  const r = await db.execute({ sql: 'UPDATE events SET title=?, day=?, time=?, "end"=?, category=?, note=? WHERE id=? RETURNING *',
-    args: [e.title, e.day, e.time, e.end, e.category, e.note, c.req.param('id')] })
+    const r = await db.execute({ sql: 'UPDATE events SET title=?, day=?, time=?, "end"=?, yearly=?, category=?, note=? WHERE id=? RETURNING *',
+    args: [e.title, e.day, e.time, e.end, e.yearly, e.category, e.note, c.req.param('id')] })
   return r.rows.length ? c.json(rows(r)[0]) : c.json({ error: 'not found' }, 404)
 })
 
