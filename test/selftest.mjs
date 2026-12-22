@@ -99,6 +99,7 @@ async function rpc(method, params, token = 'tok') {
 const tool = async (name, args) => { const r = await rpc('tools/call', { name, arguments: args }); return r.isError ? r : JSON.parse(r.content[0].text) }
 assert.equal(await rpc('ping', {}, ''), 401)
 assert.equal(await rpc('ping', {}, 'wrong'), 401)
+assert.equal((await app.request('/api/mcp', { method: 'POST', headers: { authorization: 'Bearer tok', 'cf-connecting-ip': '1.2.3.4' }, body: '{}' })).status, 404)
 assert.equal((await rpc('initialize', { protocolVersion: '2025-06-18' })).serverInfo.name, 'family-work')
 assert.deepEqual((await rpc('tools/list')).tools.map(t => t.name), ['list_work_cards', 'create_work_card', 'update_work_card', 'delete_work_card'])
 const mc = await tool('create_work_card', { title: 'From Claude', due: '2026-12-30' })

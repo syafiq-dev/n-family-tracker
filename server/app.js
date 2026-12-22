@@ -267,6 +267,7 @@ async function callTool(name, a = {}) {
 }
 
 async function mcp(c) {
+  if (c.req.header('cf-connecting-ip')) return c.json({ error: 'not found' }, 404) // via Cloudflare tunnel = public: keep MCP Tailscale/LAN-only
   const auth = c.req.header('authorization') || ''
   if (!MCP_TOKEN || !sameText(auth, `Bearer ${MCP_TOKEN}`)) return c.json({ error: 'unauthorized' }, 401)
   if (c.req.method !== 'POST') return c.body(null, 405) // stateless: no server-sent stream
