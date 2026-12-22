@@ -22,4 +22,5 @@ export const CATS = {
   baby: { label: 'Baby', color: '#ff50a2' },
   family: { label: 'Family', color: '#9bd719' },
   friends: { label: 'Friends', color: '#4360d4' },
+  work: { label: 'Work', color: '#888' },
 }

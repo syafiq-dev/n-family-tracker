@@ -475,7 +475,7 @@ function EventSheet({ ev, run, onClose, onSaved }) {
       <div className="bar" style={{ width: '100%' }}><span className="cap">{ev.id ? 'Edit event' : 'New event'}</span>
         <button type="button" className="x" aria-label="Close" onClick={onClose}><Icon d={I.x} /></button></div>
       <label><span className="cap dim">What</span><input value={f.title} onChange={set('title')} maxLength={200} placeholder="Baby check-up, Aiman's wedding…" autoFocus required /></label>
-      <div className="seg" role="radiogroup" aria-label="Category">
+      <div className="seg four" role="radiogroup" aria-label="Category">
         {Object.entries(CATS).map(([k, c]) => <button type="button" key={k} role="radio" aria-checked={f.category === k} onClick={() => setF({ ...f, category: k })}>
           <span className="cdot" style={{ background: c.color }} />{c.label}</button>)}
       </div>

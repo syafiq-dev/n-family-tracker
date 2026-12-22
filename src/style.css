@@ -158,3 +158,5 @@ input[type="date"]::-webkit-date-and-time-value { text-align: left; }
 .date-in input::-webkit-datetime-edit, .date-in input::-webkit-date-and-time-value { color: transparent; }
 .date-in input::-webkit-datetime-edit-fields-wrapper * { background: transparent; }
 .date-in > span { position: absolute; left: 13px; top: 50%; transform: translateY(-50%); pointer-events: none; font-size: 16px; }
+
+/* .seg:has(.cdot) { grid-template-columns: repeat(4, 1fr);} */
