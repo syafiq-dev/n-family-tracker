@@ -121,13 +121,13 @@ function Home({ run, names }) {
   // bought in the last 30 days, one chip per name, so milk can be re-added with one tap
   const bought = [...new Map(tasks.filter(t => t.kind === 'shop' && t.done_at && !toBuy.some(x => x.title.toLowerCase() === t.title.toLowerCase())).map(t => [t.title.toLowerCase(), t])).values()]
   const ticked = daily.filter(t => t.checked_by != null).length
-  //  shopping: 'Milk x2 @Jaya Grocer' is listed as Milk x2 under Jaya Grocer
+  // shopping: "Milk x2 @JayaGrocer" is listed as "Milk x2" under JayaGrocer
   const store = t => t.title.match(/@(\S+)/)?.[1] || 'Other'
   const stores = [...new Set(toBuy.map(store))].sort()
 
   const Row = ({ t, done, who }) => <div className={`row${done ? ' done' : ''}`}>
     <button className="check" role="checkbox" aria-checked={done} aria-label={t.title} onClick={() => toggle(t, !done)}>{done && <Icon d={I.check} />}</button>
-    <span className="grow"><span className="t">{t.title.replace(/\s*@\S+/,'')}</span>
+    <span className="grow"><span className="t">{t.title.replace(/\s*@\S+/, '')}</span>
       {(done && who >= 0 && who != null || (!done && t.due)) && <span className="sub">
         {done && who >= 0 && who != null && <span>done by {names[who]}</span>}
         {!done && t.due && <Due day={t.due} today={day} />}
@@ -159,10 +159,9 @@ function Home({ run, names }) {
     <section className="sec">
       <h2 className="cap"><span>Shopping</span><span className="dim">{toBuy.length} to buy</span></h2>
       <div className="list">
-        {/* {toBuy.map(t => <Row key={t.id} t={t} done={false} />)} */}
         {stores.map(s => <Fragment key={s}>
-          {stores.length > 1 && <span className='cap dim'>{s}</span>}
-          {toBuy.filter(t => store(t) === s).map(t => <Row key={t.id} t={t} done={false}/>)}
+          {stores.length > 1 && <span className="cap dim">{s}</span>}
+          {toBuy.filter(t => store(t) === s).map(t => <Row key={t.id} t={t} done={false} />)}
         </Fragment>)}
         {!toBuy.length && <p className="empty">Nothing to buy.</p>}
       </div>
@@ -183,6 +182,8 @@ function Calendar({ run, names, todos, onTick }) {
   const [filter, setFilter] = useState(null)
   const [events, setEvents] = useState([])
   const [upcoming, setUpcoming] = useState([])
+  const [hols, setHols] = useState([])
+  useEffect(() => { fetch('/holidays-my.json').then(r => r.json()).then(setHols).catch(() => {}) }, [])
   const swipe = useRef(0) // swipe the month grid left/right to change month
 
   // 6 weeks starting on the Monday on or before the 1st
@@ -199,7 +200,8 @@ function Calendar({ run, names, todos, onTick }) {
     })
   }, [from, to, today, soonTo, run])
 
-  const shown = filter ? events.filter(e => e.category === filter) : events
+  const all = [...events, ...hols.filter(h => h.day >= from && h.day <= to)]
+  const shown = filter ? all.filter(e => e.category === filter) : all
   const byDay = useMemo(() => shown.reduce((a, e) => ((a[e.day] ??= []).push(e), a), {}), [shown])
   const dueBy = useMemo(() => todos.reduce((a, t) => ((a[t.due] ??= []).push(t), a), {}), [todos])
   const overdue = todos.filter(t => t.due < today)
@@ -207,7 +209,7 @@ function Calendar({ run, names, todos, onTick }) {
   const selEvents = byDay[sel] || []
   const selDue = sel === today ? [...overdue, ...(dueBy[today] || [])] : dueBy[sel] || []
   const soon = [
-    ...(filter ? upcoming.filter(e => e.category === filter) : upcoming).map(e => ({ ...e, type: 'event' })),
+    ...[...upcoming, ...hols.filter(h => h.day >= today && h.day <= soonTo)].filter(e => !filter || e.category === filter).map(e => ({ ...e, type: 'event' })),
     ...(filter ? [] : todos.filter(t => t.due > today && t.due <= soonTo).map(t => ({ ...t, day: t.due, type: 'due' }))),
   ].filter(x => x.day !== sel).sort((a, b) => a.day < b.day ? -1 : a.day > b.day ? 1 : (a.time || '') < (b.time || '') ? -1 : 1).slice(0, 8)
 
@@ -267,10 +269,11 @@ const EventRow = ({ e, names, showDay, onOpen }) => {
         {showDay && <span>{fmtDay(e.day)}</span>}
         <span>{e.time ? fmtTime(e.time) + (e.end ? `–${fmtTime(e.end)}` : '') : 'All day'}</span>
         <span>{CATS[e.category].label}</span>
+        {e.yearly ? <span>↻ yearly</span> : null}
       </span>
       {e.note && <span className="note">{e.note}</span>}
     </span>
-    <Av who={e.by} names={names} sm />
+    {e.by != null && <Av who={e.by} names={names} sm />}
   </Tag>
 }
 
@@ -325,7 +328,7 @@ function EditTasks({ run, kind }) {
   useEffect(() => { load() }, [load])
   const add = (title, due, repeat) => run(async () => { await api('/tasks', { method: 'POST', body: { kind, title, due, repeat } }); load() })
   const del = t => confirm(`Delete "${t.title}"?`) && run(async () => { await api(`/tasks/${t.id}`, { method: 'DELETE' }); load() })
-  const hint = { daily: 'Add routine, e.g. wash bottles', once: 'Add to-do, e.g. wash bed cover', shop: 'Add item, eg. Milk x2 @JayaGrocer' }[kind]
+  const hint = { daily: 'Add routine, e.g. wash bottles', once: 'Add to-do, e.g. wash bed cover', shop: 'Add item, e.g. Milk x2 @JayaGrocer' }[kind]
 
   return <>
     <AddTask placeholder={hint} onAdd={add} withDue={kind === 'once'} withRepeat={kind === 'daily'} />
@@ -468,11 +471,11 @@ function Login({ names, onIn }) {
 }
 
 function EventSheet({ ev, run, onClose, onSaved }) {
-  const [f, setF] = useState({ title: '', time: '', note: '', ...ev, time: ev.time || '', end: ev.end || '', note: ev.note || '' })
+  const [f, setF] = useState({ title: '', time: '', note: '', ...ev, day: ev.first || ev.day, time: ev.time || '', end: ev.end || '', yearly: !!ev.yearly, note: ev.note || '' })
   const set = k => e => setF({ ...f, [k]: e.target.value })
   useEffect(() => { const k = e => e.key === 'Escape' && onClose(); addEventListener('keydown', k); return () => removeEventListener('keydown', k) }, [onClose])
   const save = e => { e.preventDefault(); run(async () => {
-    const body = { title: f.title, day: f.day, time: f.time || null, end: (f.time && f.end) || null, category: f.category, note: f.note || null }
+    const body = { title: f.title, day: f.day, time: f.time || null, end: (f.time && f.end) || null, yearly: f.yearly, category: f.category, note: f.note || null }
     await api(ev.id ? `/events/${ev.id}` : '/events', { method: ev.id ? 'PUT' : 'POST', body }); onSaved()
   }) }
   const del = () => confirm(`Delete "${ev.title}"?`) && run(async () => { await api(`/events/${ev.id}`, { method: 'DELETE' }); onSaved() })
@@ -483,7 +486,7 @@ function EventSheet({ ev, run, onClose, onSaved }) {
         <button type="button" className="x" aria-label="Close" onClick={onClose}><Icon d={I.x} /></button></div>
       <label><span className="cap dim">What</span><input value={f.title} onChange={set('title')} maxLength={200} placeholder="Baby check-up, Aiman's wedding…" autoFocus required /></label>
       <div className="seg four" role="radiogroup" aria-label="Category">
-        {Object.entries(CATS).map(([k, c]) => <button type="button" key={k} role="radio" aria-checked={f.category === k} onClick={() => setF({ ...f, category: k })}>
+        {Object.entries(CATS).filter(([k]) => k !== 'holiday').map(([k, c]) => <button type="button" key={k} role="radio" aria-checked={f.category === k} onClick={() => setF({ ...f, category: k })}>
           <span className="cdot" style={{ background: c.color }} />{c.label}</button>)}
       </div>
       <label><span className="cap dim">Date</span><DateInput value={f.day} onChange={v => setF({ ...f, day: v })} required /></label>
@@ -491,6 +494,7 @@ function EventSheet({ ev, run, onClose, onSaved }) {
         <label><span className="cap dim">Start time (optional)</span><input type="time" value={f.time} onChange={set('time')} /></label>
         {f.time && <label><span className="cap dim">End time (optional)</span><input type="time" value={f.end} min={f.time} onChange={set('end')} /></label>}
       </div>
+      <button type="button" className="pill" aria-pressed={f.yearly} onClick={() => setF({ ...f, yearly: !f.yearly })}>↻ Every year</button>
       <label><span className="cap dim">Note</span><textarea rows={2} value={f.note} onChange={set('note')} maxLength={2000} placeholder="Place, what to bring…" /></label>
       <div className="acts">
         {ev.id && <button type="button" className="pill danger" onClick={del} style={{ marginRight: 'auto' }}>Delete</button>}

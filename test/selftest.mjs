@@ -39,6 +39,18 @@ assert.equal((await call('PUT', `/events/${ev.id}`, { ...ev, title: 'Check-up', 
 await call('DELETE', `/events/${ev.id}`)
 assert.equal((await call('GET', '/events?from=2026-12-01&to=2026-12-31')).data.length, 1)
 
+// yearly events repeat on the same date, from their first year on
+const bd = (await call('POST', '/events', { title: 'Birthday', day: '2026-12-28', category: 'family', yearly: true })).data
+assert.equal(bd.yearly, 1)
+assert.deepEqual((await call('GET', '/events?from=2027-12-01&to=2028-01-10')).data.map(e => [e.title, e.day]), [['Birthday', '2027-12-28']])
+assert.equal((await call('GET', '/events?from=2025-12-01&to=2025-12-31')).data.length, 0)
+assert.equal((await call('GET', '/events?from=2026-12-01&to=2029-01-10')).data.filter(e => e.title === 'Birthday').length, 3) // middle year too
+assert.equal((await call('GET', '/events?from=2027-12-01&to=2027-12-31')).data[0].first, '2026-12-28')
+await call('DELETE', `/events/${bd.id}`)
+const leap = (await call('POST', '/events', { title: 'Leap', day: '2028-02-29', category: 'family', yearly: true })).data
+assert.equal((await call('GET', '/events?from=2029-02-01&to=2029-03-10')).data[0].day, '2029-02-28')
+await call('DELETE', `/events/${leap.id}`)
+
 // end time: optional, needs a start, must be after it
 assert.equal((await call('POST', '/events', { title: 'Lunch', day: '2026-12-26', time: '12:00', end: '13:30', category: 'friends' })).data.end, '13:30')
 assert.equal((await call('POST', '/events', { title: 'x', day: '2026-12-26', time: '12:00', end: '11:00', category: 'friends' })).status, 400)

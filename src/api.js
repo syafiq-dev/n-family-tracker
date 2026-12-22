@@ -23,4 +23,5 @@ export const CATS = {
   family: { label: 'Family', color: '#9bd719' },
   friends: { label: 'Friends', color: '#4360d4' },
   work: { label: 'Work', color: '#888' },
+  holiday: { label: 'Holiday', color: '#ff3b30' }, // from public/holidays-my.json, not saved in the app
 }
