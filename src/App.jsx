@@ -161,7 +161,7 @@ function Home({ run, names }) {
       </div>
       {bought.length > 0 && <>
         <span className="cap dim">Bought recently · tap to add again</span>
-        <div className="chips">{bought.map(t => <button key={t.id} className="pill" onClick={() => toggle(t, false)}>+ {t.title}</button>)}</div>
+        <div className="chips">{bought.map(t => <button key={t.id} className="pill" style={{color: '#62ff00', borderColor: '#aaa'}} onClick={() => toggle(t, false)}>✓ {t.title}</button>)}</div>
       </>}
     </section>
   </>
