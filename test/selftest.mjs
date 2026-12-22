@@ -29,7 +29,7 @@ const real = cookie; cookie = real.replace(/^fam=1/, 'fam=0')
 assert.equal((await call('GET', '/me')).status, 401); cookie = real
 
 // events
-assert.equal((await call('POST', '/events', { title: 'x', day: '2026-12-25', category: 'work' })).status, 400)
+assert.equal((await call('POST', '/events', { title: 'x', day: '2026-12-25', category: 'nope' })).status, 400)
 const ev = (await call('POST', '/events', { title: 'Baby check-up', day: '2026-12-25', time: '10:30', category: 'baby' })).data
 assert.equal(ev.by, 1)
 await call('POST', '/events', { title: 'Wedding', day: '2026-12-24', category: 'family' })
